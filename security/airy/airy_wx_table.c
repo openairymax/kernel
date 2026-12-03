@@ -26,14 +26,14 @@ static const char *const wx_flds[] = {
 	"agent_id",
 };
 
-/*
- * 源清单为空：唯一的行不设谓词并给出 DENY，与 default_verdict 相同。
- * 注册面要求 row_count 非零（airy_policy.c 的 pol_meta_ok()），空数组
- * 表达不了「表存在但没有例外」，因此保留这一行。
- */
+/* unbound-tasks: agent_id=0 */
+static const struct airy_policy_cond wx_c0[] = {
+	{ .field = 2, .op = AIRY_CMP_EQ, .value = 0x0 },
+};
+
 static const struct airy_policy_row wx_rows[] = {
-	{ .conds = NULL, .cond_count = 0,
-	  .verdict = AIRY_VERDICT_DENY, .fault = 0 },
+	{ .conds = wx_c0, .cond_count = ARRAY_SIZE(wx_c0),
+	  .verdict = AIRY_VERDICT_ALLOW, .fault = 0 },
 };
 
 const struct airy_policy_table airy_wx_table = {
