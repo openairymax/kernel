@@ -469,6 +469,29 @@ static void policy_wx(struct kunit *test)
 					  miss, NULL));
 }
 
+static void policy_wx_link(struct kunit *test)
+{
+	u64 unbound[AIRY_POLICY_MAX_FIELDS] = { 0x7, 0x2, 0 };
+	u64 bound[AIRY_POLICY_MAX_FIELDS] = { 0x7, 0x2, 9 };
+
+	airy_policy_reset();
+	KUNIT_ASSERT_EQ(test, 0, airy_policy_register(&airy_wx_table));
+
+	/*
+	 * The linked-in table carries exactly one ALLOW row: the unbound-task
+	 * exception (agent_id 0).  A bound task without a registered exception
+	 * falls through to the table default and must still be refused, so the
+	 * deny surface is pinned through the real registry path rather than by
+	 * reading the generated row data.
+	 */
+	KUNIT_EXPECT_EQ(test, 0,
+			airy_policy_check(AIRY_POLICY_HOOK_FILE_MPROTECT,
+					  unbound, NULL));
+	KUNIT_EXPECT_EQ(test, -EACCES,
+			airy_policy_check(AIRY_POLICY_HOOK_FILE_MPROTECT,
+					  bound, NULL));
+}
+
 static void policy_tables(struct kunit *test)
 {
 	u64 reserved[AIRY_POLICY_MAX_FIELDS] = { 31 };
@@ -524,6 +547,7 @@ static struct kunit_case airy_policy_cases[] = {
 	KUNIT_CASE(policy_reset),
 	KUNIT_CASE(policy_wx),
 	KUNIT_CASE(policy_tables),
+	KUNIT_CASE(policy_wx_link),
 	{}
 };
 
