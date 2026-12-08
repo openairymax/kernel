@@ -766,11 +766,11 @@
 	INTEL_VGA_DEVICE(0x7DD5, info)
 
 /*
- * ARL 与 MTL 共用设备信息。本基线（6.6）尚未正式支持 MTL 世代，两者都保留
- * require_force_probe：默认不绑定，需要显式 i915.force_probe=<id> 才启用。
+ * ARL 与 MTL 共用 MTL 设备信息（此基线没有独立的 ARL 平台）。ARL 使用
+ * arl_info 默认绑定（已在 ARL-H 上验证）；MTL 仍保留 require_force_probe，
+ * 需要显式 i915.force_probe=<id> 才启用。
  */
 #define INTEL_MTL_IDS(info) \
-	INTEL_ARL_IDS(info), \
 	INTEL_MTL_M_IDS(info), \
 	INTEL_MTL_P_IDS(info)
 

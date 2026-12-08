@@ -841,6 +841,36 @@ static const struct intel_device_info mtl_info = {
 	MTL_CACHELEVEL,
 };
 
+/*
+ * ARL shares the MTL graphics/media IP.  Keep it on the MTL platform so all
+ * IS_METEORLAKE() and display version checks apply unchanged, but do not
+ * require force_probe: ARL-H display, PCH and GuC are verified to work with
+ * this driver.  MTL proper still requires the explicit force_probe.
+ */
+static const struct intel_device_info arl_info = {
+	XE_HP_FEATURES,
+	/*
+	 * Real graphics IP version will be obtained from hardware GMD_ID
+	 * register.  Value provided here is just for sanity checking.
+	 */
+	.__runtime.graphics.ip.ver = 12,
+	.__runtime.graphics.ip.rel = 70,
+	.__runtime.media.ip.ver = 13,
+	PLATFORM(INTEL_METEORLAKE),
+	.extra_gt_list = xelpmp_extra_gt,
+	.has_flat_ccs = 0,
+	.has_gmd_id = 1,
+	.has_guc_deprivilege = 1,
+	.has_llc = 0,
+	.has_mslice_steering = 0,
+	.has_snoop = 1,
+	.max_pat_index = 4,
+	.has_pxp = 1,
+	.memory_regions = REGION_SMEM | REGION_STOLEN_LMEM,
+	.platform_engine_mask = BIT(RCS0) | BIT(BCS0) | BIT(CCS0),
+	MTL_CACHELEVEL,
+};
+
 #undef PLATFORM
 
 /*
@@ -923,6 +953,7 @@ static const struct pci_device_id pciidlist[] = {
 	INTEL_RPLP_IDS(&adl_p_info),
 	INTEL_DG2_IDS(&dg2_info),
 	INTEL_ATS_M_IDS(&ats_m_info),
+	INTEL_ARL_IDS(&arl_info),
 	INTEL_MTL_IDS(&mtl_info),
 	{0, 0, 0}
 };

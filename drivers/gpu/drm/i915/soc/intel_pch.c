@@ -218,6 +218,17 @@ void intel_detect_pch(struct drm_i915_private *dev_priv)
 	unsigned short id;
 	enum intel_pch pch_type;
 
+	/*
+	 * On MTL and later the north and south display engines are both on
+	 * the SoC die, so the PCH (if present at all) is not involved in
+	 * display. ARL shares the MTL device info in this baseline and thus
+	 * takes the same path.
+	 */
+	if (IS_METEORLAKE(dev_priv)) {
+		dev_priv->pch_type = PCH_MTP;
+		return;
+	}
+
 	/* DG1 has south engine display on the same PCI device */
 	if (IS_DG1(dev_priv)) {
 		dev_priv->pch_type = PCH_DG1;
