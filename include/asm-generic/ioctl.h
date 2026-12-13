@@ -4,6 +4,9 @@
 
 #include <uapi/asm-generic/ioctl.h>
 
+/* uapi 侧在非 __KERNEL__ 分支已给出 sizeof 版本，此处不得无条件重定义：
+ * 用户态按 Kbuild 搜索序取到本文件时会与 uapi 的定义冲突（-Werror 直接判错）。 */
+#ifndef _IOC_TYPECHECK
 #ifdef __CHECKER__
 #define _IOC_TYPECHECK(t) (sizeof(t))
 #else
@@ -14,5 +17,6 @@ extern unsigned int __invalid_size_argument_for_IOC;
 	  sizeof(t) < (1 << _IOC_SIZEBITS)) ? \
 	  sizeof(t) : __invalid_size_argument_for_IOC)
 #endif
+#endif /* _IOC_TYPECHECK */
 
 #endif /* _ASM_GENERIC_IOCTL_H */
