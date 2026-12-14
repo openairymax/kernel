@@ -1,5 +1,0 @@
-# SPDX-License-Identifier: GPL-2.0-only
-
-obj-y += airy_ck_mem.o
-
-airy_ck_mem-y := airy_mem_alloc.o

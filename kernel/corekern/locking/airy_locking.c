@@ -5,15 +5,14 @@
  * airy_locking.c — Airymax core-kernel locking primitives.
  *
  * Provides airy_locking_init() for subsystem bring-up (called from
- * the api late_initcall) and airy_spin_lock_nested() as a thin wrapper
- * around the kernel's spin_lock_nested() for lockdep-annotated
- * hierarchical acquisitions.
+ * the api late_initcall) and the self-test that proves the spinlock
+ * implementation is functional before dependants come up.
  */
 
 #include <linux/printk.h>
 #include <linux/spinlock.h>
-#include <linux/bug.h>
-#include <linux/errno.h>
+
+#include "airy_locking.h"
 
 /* ─── Self-test lock ─────────────────────────────────────────────────── */
 static DEFINE_SPINLOCK(airy_locking_self_lock);
@@ -33,15 +32,4 @@ int __init airy_locking_init(void)
 
 	pr_info("airy_locking: initialised (self-test passed)\n");
 	return 0;
-}
-
-/* ─── spin_lock_nested() wrapper ─────────────────────────────────────── */
-void airy_spin_lock_nested(spinlock_t *lock, unsigned int subclass)
-{
-	if (!lock) {
-		WARN_ONCE(1, "airy_spin_lock_nested: NULL lock\n");
-		return;
-	}
-
-	spin_lock_nested(lock, subclass);
 }

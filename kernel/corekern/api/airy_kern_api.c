@@ -15,10 +15,7 @@
 #include <airymax/build_types.h>
 
 #include "airy_kern_api.h"
-
-/* ─── Subsystem init forward declarations ────────────────────────────── */
-
-extern int airy_locking_init(void);
+#include "../locking/airy_locking.h"
 
 /* ─── Core API init ──────────────────────────────────────────────────── */
 int __init airy_kern_api_init(void)
