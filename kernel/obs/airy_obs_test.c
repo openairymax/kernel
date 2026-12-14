@@ -8,10 +8,14 @@
  * 每个用例校验模式固定为 0444、show 回调存在、回调在空 kobject 下
  * 仍能产出以换行结尾的非空内容——KUnit 没有 kernfs 节点，这条约束
  * 同时保证了回调不依赖参数。内容校验只断言键名，不比对具体数值，
- * 因为计数器随引导过程变化。
+ * 因为计数器随引导过程变化。调试面的注册与摘除由两条用例直接驱动，
+ * 判据是 debugfs 根下子树的在场与缺席，不看告警日志。
  */
 
 #include <kunit/test.h>
+#include <linux/dcache.h>
+#include <linux/debugfs.h>
+#include <linux/err.h>
 #include <linux/errno.h>
 #include <linux/kernel.h>
 #include <linux/mm.h>
@@ -383,6 +387,72 @@ static void obs_uevent_layout(struct kunit *test)
 		   superv_fields, ARRAY_SIZE(superv_fields));
 }
 
+#if IS_ENABLED(CONFIG_DEBUG_FS)
+/*
+ * debugfs 查找命中的 dentry 自带一次引用，读点必须成对 dput。
+ * parent 传 NULL 表示从 debugfs 根开始查。
+ */
+static bool dbg_top(void)
+{
+	struct dentry *top = debugfs_lookup("airy", NULL);
+	bool hit = !IS_ERR_OR_NULL(top);
+
+	if (hit)
+		dput(top);
+
+	return hit;
+}
+
+static bool dbg_has(const char *child)
+{
+	struct dentry *top;
+	struct dentry *node;
+	bool hit = false;
+
+	top = debugfs_lookup("airy", NULL);
+	if (IS_ERR_OR_NULL(top))
+		return false;
+
+	node = debugfs_lookup(child, top);
+	dput(top);
+	if (!IS_ERR_OR_NULL(node)) {
+		dput(node);
+		hit = true;
+	}
+
+	return hit;
+}
+
+static void obs_dbg_register(struct kunit *test)
+{
+	/* fs_initcall 已注册：整棵子树在 debugfs 根下可见。 */
+	KUNIT_EXPECT_TRUE(test, dbg_top());
+	KUNIT_EXPECT_TRUE(test, dbg_has("sec"));
+	KUNIT_EXPECT_TRUE(test, dbg_has("superv"));
+#if IS_ENABLED(CONFIG_AIRY_LOG)
+	KUNIT_EXPECT_TRUE(test, dbg_has("log"));
+#endif
+
+	/* 幂等注册：重复调用不报错，也不改变子树形状。 */
+	KUNIT_EXPECT_EQ(test, 0, airy_dbg_register());
+	KUNIT_EXPECT_TRUE(test, dbg_has("sec"));
+}
+
+static void obs_dbg_unregister(struct kunit *test)
+{
+	airy_dbg_unregister();
+	KUNIT_EXPECT_FALSE(test, dbg_top());
+
+	/* 幂等摘除：未注册时再摘一次不产生副作用。 */
+	airy_dbg_unregister();
+	KUNIT_EXPECT_FALSE(test, dbg_top());
+
+	/* 重新注册后子树复原，供后续运行期读取。 */
+	KUNIT_EXPECT_EQ(test, 0, airy_dbg_register());
+	KUNIT_EXPECT_TRUE(test, dbg_has("superv"));
+}
+#endif /* CONFIG_DEBUG_FS */
+
 static struct kunit_case airy_obs_cases[] = {
 	KUNIT_CASE(obs_sec_table),
 	KUNIT_CASE(obs_superv_table),
@@ -396,6 +466,10 @@ static struct kunit_case airy_obs_cases[] = {
 	KUNIT_CASE(obs_cap_perms_short),
 	KUNIT_CASE(obs_dir_guard),
 	KUNIT_CASE(obs_fev_guard),
+#if IS_ENABLED(CONFIG_DEBUG_FS)
+	KUNIT_CASE(obs_dbg_register),
+	KUNIT_CASE(obs_dbg_unregister),
+#endif
 	{}
 };
 

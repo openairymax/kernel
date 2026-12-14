@@ -12,7 +12,8 @@
  * 注册晚于 /sys/airy：debugfs 自身是 core_initcall，
  * 链接顺序不保证内核目录先于文件系统目录，因此用 fs_initcall。
  * 创建接口按需 pin 内部挂载，不依赖用户态是否挂载；创建失败
- * 只告警，调试面缺席不影响系统就绪。
+ * 只告警，调试面缺席不影响系统就绪。注册与摘除拆成可重入函数，
+ * KUnit 直接驱动其生命周期，无需为测试另开节点。
  */
 
 #include <linux/debugfs.h>
@@ -120,8 +121,8 @@ static const struct file_operations ring_dump_fops = {
 };
 #endif
 
-static int __init mk_node(struct dentry *parent, const char *name,
-			  const struct file_operations *fops)
+static int mk_node(struct dentry *parent, const char *name,
+		   const struct file_operations *fops)
 {
 	struct dentry *node;
 
@@ -130,7 +131,7 @@ static int __init mk_node(struct dentry *parent, const char *name,
 	return IS_ERR(node) ? PTR_ERR(node) : 0;
 }
 
-static int __init dbg_group(const char *name, int (*fill)(struct dentry *))
+static int dbg_group(const char *name, int (*fill)(struct dentry *))
 {
 	struct dentry *dir;
 
@@ -143,26 +144,35 @@ static int __init dbg_group(const char *name, int (*fill)(struct dentry *))
 	return fill(dir);
 }
 
-static int __init fill_sec(struct dentry *dir)
+static int fill_sec(struct dentry *dir)
 {
 	return mk_node(dir, "cap_table", &cap_fops);
 }
 
-static int __init fill_superv(struct dentry *dir)
+static int fill_superv(struct dentry *dir)
 {
 	return mk_node(dir, "last_decision", &last_fops);
 }
 
 #if IS_ENABLED(CONFIG_AIRY_LOG)
-static int __init fill_log(struct dentry *dir)
+static int fill_log(struct dentry *dir)
 {
 	return mk_node(dir, "ring_buffer_dump", &ring_dump_fops);
 }
 #endif
 
-static int __init airy_dbg_init(void)
+/**
+ * airy_dbg_register - 在 debugfs 根下建立整棵 airy 子树
+ *
+ * 幂等：已注册时直接返回 0，不重建、不返回旧句柄。
+ * 失败时整棵子树由 airy_dbg_unregister() 收回，不留半截节点。
+ */
+int airy_dbg_register(void)
 {
 	int rc;
+
+	if (airy_dbg_root)
+		return 0;
 
 	airy_dbg_root = debugfs_create_dir("airy", NULL);
 	if (IS_ERR(airy_dbg_root)) {
@@ -188,9 +198,22 @@ static int __init airy_dbg_init(void)
 	return 0;
 
 err:
+	airy_dbg_unregister();
+	return rc;
+}
+
+/**
+ * airy_dbg_unregister - 摘除整棵 airy 子树
+ *
+ * 幂等：未注册时直接返回。摘除后根指针归零，再次注册可重建同一形状。
+ */
+void airy_dbg_unregister(void)
+{
+	if (!airy_dbg_root)
+		return;
+
 	debugfs_remove_recursive(airy_dbg_root);
 	airy_dbg_root = NULL;
-	return rc;
 }
 
 static int __init airy_dbg_start(void)
@@ -200,7 +223,7 @@ static int __init airy_dbg_start(void)
 	if (!airy_obs_ready)
 		return 0;
 
-	rc = airy_dbg_init();
+	rc = airy_dbg_register();
 	if (rc)
 		pr_warn("airy: debugfs surface unavailable: %d\n", rc);
 

@@ -18,6 +18,11 @@ CONFIG_SECURITY_AIRY=y
 CONFIG_AIRY_OBS=y
 CONFIG_AIRY_KUNIT=y
 
+# The debug surface (sections: sec / superv / log) is compiled behind
+# CONFIG_DEBUG_FS and its two lifecycle cases drive register/unregister
+# directly.  The UML defconfig leaves debugfs off, so it is selected here.
+CONFIG_DEBUG_FS=y
+
 # Airy IPC rides on io_uring; the fastpath and IPC-ring tests need it.
 CONFIG_IO_URING=y
 

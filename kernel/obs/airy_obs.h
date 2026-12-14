@@ -95,6 +95,11 @@ int airy_obs_ipc_init(struct kobject *root);
 int airy_obs_log_init(struct kobject *root);
 #endif
 
+#if IS_ENABLED(CONFIG_DEBUG_FS)
+int airy_dbg_register(void);
+void airy_dbg_unregister(void);
+#endif
+
 #if IS_ENABLED(CONFIG_AIRY_KUNIT)
 const struct airy_obs_attr *airy_obs_sec_attrs(unsigned int *nr);
 const struct airy_obs_attr *airy_obs_superv_attrs(unsigned int *nr);
