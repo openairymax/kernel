@@ -36,6 +36,17 @@
  */
 static char obs_buf[PAGE_SIZE] __aligned(PAGE_SIZE);
 
+/*
+ * kobj_attribute 的 show 原型收非 const 属性对象——kernfs 调用时交来的
+ * 本就可写；而属性表按只读取材。回调不写属性对象，const 只在类型系统内
+ * 解除，字节仍落在 .rodata。两处调用点共用这一个入口，强转只写一次，
+ * 编译期也不再为每次调用报一次去 const 告警。
+ */
+static ssize_t obs_emit(const struct airy_obs_attr *item, char *buf)
+{
+	return item->attr.show(NULL, (struct kobj_attribute *)&item->attr, buf);
+}
+
 static void obs_table(struct kunit *test, const struct airy_obs_attr *attrs,
 		      unsigned int nr)
 {
@@ -52,7 +63,7 @@ static void obs_table(struct kunit *test, const struct airy_obs_attr *attrs,
 		KUNIT_ASSERT_NOT_NULL(test, attrs[i].attr.show);
 
 		memset(obs_buf, 0, sizeof(obs_buf));
-		rc = attrs[i].attr.show(NULL, &attrs[i].attr, obs_buf);
+		rc = obs_emit(&attrs[i], obs_buf);
 		KUNIT_ASSERT_GT(test, rc, 0);
 		KUNIT_EXPECT_EQ(test, '\n', obs_buf[rc - 1]);
 		KUNIT_EXPECT_EQ(test, '\0', obs_buf[rc]);
@@ -67,7 +78,7 @@ static const char *obs_show(const struct airy_obs_attr *attrs, unsigned int nr,
 	for (i = 0; i < nr; i++) {
 		if (!strcmp(attrs[i].attr.attr.name, name)) {
 			memset(obs_buf, 0, sizeof(obs_buf));
-			if (attrs[i].attr.show(NULL, &attrs[i].attr, obs_buf) < 0)
+			if (obs_emit(&attrs[i], obs_buf) < 0)
 				return NULL;
 			return obs_buf;
 		}
