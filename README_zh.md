@@ -95,9 +95,9 @@ ALK-6.6
   = Linux 6.6.144 LTS 完整 fork（不修改主线源码）
   + 新增 [SC] 共享契约层 10 个 UAPI 头文件
   + 新增 security/airy/ 纯 C LSM 模块（14 文件）
-  + 新增 kernel/superv/ Micro-Supervisor 内核模块（6 文件）
+  + 新增 kernel/superv/ Micro-Supervisor 内核模块（10 源文件 + 4 KUnit）
   + 新增 kernel/syscalls/ 4 个 Airymax syscall（编号 548-551）
-  + 新增 kernel/corekern/ 微核心抽象层（10 子目录，22 文件）
+  + 新增 kernel/corekern/ 微核心抽象层（7 子目录）
   + 新增 kernel/log/ A-ULP 内核侧（4 文件）
   + 新增 kernel/ipc/ A-IPC 内核基础设施（4 文件）
   + 新增 include/airymax/ 构建内部类型（2 头文件）
@@ -116,9 +116,9 @@ ALK-6.6
 | 1  | `include/uapi/linux/airymax/`                 | 不存在             | 新增 10 头文件                 |         否        |
 | 2  | `include/airymax/`                            | 不存在             | 新增 2 内部类型                 |         否        |
 | 3  | `security/airy/`                              | 不存在             | 新增 14 文件纯 C LSM           |         否        |
-| 4  | `kernel/superv/`                              | 不存在             | 新增 6 文件 Micro-Supervisor  |         否        |
+| 4  | `kernel/superv/`                              | 不存在             | 新增 10 源文件 + 4 KUnit Micro-Supervisor  |         否        |
 | 5  | `kernel/syscalls/airy_syscalls.c`             | 不存在             | 新增 4 syscall（548-551）     |         否        |
-| 6  | `kernel/corekern/`                            | 不存在             | 新增 10 子目录 22 文件微核心抽象层     |         否        |
+| 6  | `kernel/corekern/`                            | 不存在             | 新增 7 子目录微核心抽象层     |         否        |
 | 7  | `kernel/log/`                                 | 不存在             | 新增 4 文件 A-ULP 内核侧         |         否        |
 | 8  | `kernel/ipc/`                                 | 不存在             | 新增 4 文件 A-IPC 内核基础设施      |         否        |
 | 9  | `configs/`                                    | 不存在             | 新增 4 fragment             |         否        |
@@ -181,16 +181,22 @@ agent-linux/kernel/                              # Linux 6.6.144 LTS fork
 │   │   ├── airy_eventfd.c                         #   eventfd 通知 Macro-Supervisor
 │   │   └── airy_cap.h                             #   capability 内部头文件（fastpath 内联 + extern 声明）
 │   │
-│   ├── kernel/superv/                             # ★ Micro-Supervisor（5 文件）
-│   │   ├── Kbuild                                 #   构建配置
-│   │   ├── airy_superv_init.c                     #   Micro-Supervisor 初始化入口（late_initcall）
-│   │   ├── airy_cap_check_superv.c                #   fastpath C-S9 Badge 校验（~10ns）
-│   │   ├── airy_eventfd_superv.c                  #   eventfd 通知 Macro-Supervisor
-│   │   └── airy_ipc_freeze_superv.c               #   IPC Ring 冻结
-│   │      # 注：3 个文件加 _superv 后缀，避免与 security/airy/ 同名冲突（OS-STD-001）
+│   ├── kernel/superv/                             # ★ Micro-Supervisor（10 源文件 + 4 KUnit）
+│   │   ├── Kbuild / airy_superv.h                 #   构建配置 + 子系统内部头
+│   │   ├── airy_superv_init.c                     #   late_initcall 入口
+│   │   ├── airy_superv_proto.c                    #   [IND] 协议状态与命令校验
+│   │   ├── airy_superv_exec.c                     #   [IND] 命令执行入口
+│   │   ├── airy_superv_adjud.c                    #   裁决执行（句柄吊销/复活）
+│   │   ├── airy_superv_fault.c                    #   安全故障观测
+│   │   ├── airy_superv_ring.c                     #   IPC Ring 冻结/解冻 + eventfd 通知
+│   │   ├── airy_superv_task.c                     #   受管代理任务定位
+│   │   ├── airy_superv_wdog.c                     #   macro_d 存活守卫
+│   │   ├── airy_superv_dev.c                      #   /dev/airy_superv 故障通道
+│   │   ├── airy_superv_obs.c                      #   监督面只读统计快照
+│   │   └── airy_superv_*_test.c                   #   4 个 KUnit 套件
 │   │      # 注：die_notifier 由 security/airy/airy_die_notify.c 统一注册
 │   │
-│   ├── kernel/corekern/                           # ★ 微核心抽象层（10 子目录，22 文件）
+│   ├── kernel/corekern/                           # ★ 微核心抽象层（7 子目录）
 │   │   ├── Kbuild                                 #   顶层聚合（obj-y += api/ sched/ ...）
 │   │   ├── api/                                   #   聚合初始化入口
 │   │   │   ├── airy_kern_api.c                    #     late_initcall(airy_kern_api_init)
@@ -198,31 +204,27 @@ agent-linux/kernel/                              # Linux 6.6.144 LTS fork
 │   │   ├── sched/                                 #   sched_tac 4 策略 + 派发
 │   │   │   ├── stc_policy.c                       #     STC_POLICY_REALTIME/INTERACTIVE/AGENT/BATCH
 │   │   │   ├── stc_dispatch.c                     #     派发到 SCHED_DEADLINE/FIFO/EEVDF
-│   │   │   ├── stc_mcs_map.c                      #     seL4 MCS 语义映射
 │   │   │   ├── stc_stats.c                        #     atomic_t 统计
+│   │   │   ├── stc_trace.c                        #     派发轨迹
 │   │   │   └── stc_policy.h
 │   │   ├── ipc/                                   #   IPC 内核原语（独立于 kernel/ipc/）
 │   │   │   ├── airy_ipc_ring.c                    #     Ring Buffer 管理
 │   │   │   ├── airy_ipc_fastpath.c                #     unlikely(READ_ONCE(ring->frozen)) 快速路径
 │   │   │   ├── airy_ipc_zero_copy.c               #     vm_insert_pages 零拷贝
+│   │   │   ├── airy_ipc_check.c                   #     契约校验 + CRC32
+│   │   │   ├── airy_ipc_kfifo.c                   #     kfifo 后备队列
+│   │   │   ├── airy_ipc_trace.c                   #     轨迹记录
 │   │   │   └── airy_ipc_internal.h                #     共享 struct airy_ipc_ring
 │   │   ├── taskflow/                              #   8 态生命周期状态机
 │   │   │   ├── airy_task_lifecycle.c              #     INACTIVE→SPAWNING→READY→RUNNING→...→DEAD
 │   │   │   └── airy_task_desc.c                   #     magic 0x41475453 校验
-│   │   ├── memory/                                #   L1-L4 分层内存
-│   │   │   ├── airy_mem_alloc.c                   #     alloc_pages + mmap
-│   │   │   └── airy_mem_tier.c                    #     AIRY_MEM_TIER_L1/L2/L3/L4
-│   │   ├── time/                                  #   高精度时间戳
-│   │   │   └── airy_time.c                        #     ktime_get_ns 包装
-│   │   ├── object/                                #   内核对象管理
-│   │   │   └── airy_object.c                      #     DEFINE_SPINLOCK + LIST_HEAD
-│   │   ├── locking/                               #   自旋锁包装
-│   │   │   └── airy_locking.c                     #     spin_lock_nested 包装
-│   │   ├── irq/                                   #   IRQ 注册/释放
-│   │   │   └── airy_irq.c                         #     request_irq/free_irq
-│   │   └── bpf/                                   #   BPF 兼容层（无 BPF 依赖）
-│   │       ├── airy_struct_ops.c                  #     struct airy_struct_ops_value
-│   │       └── airy_bpf_probe.c                   #     pr_info("%pV") 替代 BPF trace
+│   │   ├── locking/                               #   锁原语子系统
+│   │   │   ├── airy_locking.c                     #     airy_locking_init() + 自检
+│   │   │   └── airy_locking.h                     #     子系统内部接口
+│   │   ├── charset/                               #   UTF-8 校验
+│   │   │   └── airy_utf8.c
+│   │   └── airy/                                  #   代理侧轨迹（CONFIG_AIRY_AGENT_TRACING）
+│   │       └── airy_trace.c
 │   │
 │   ├── kernel/log/                                # ★ A-ULP 内核侧（4 文件）
 │   │   ├── Kbuild
@@ -468,7 +470,7 @@ L1-L4 四层递进记忆系统，内核态负责 CXL 内存分层、PMEM 持久�
 | CNode 派生操作（7 种）  | `src/object/cnode.c`        | Copy/Mint/Move/Mutate/Revoke/Delete/Rotate | `security/airy/airy_cap_derive.c`     | 完整借鉴 |
 | handleFault()    | `src/api/faults.c`          | Micro-Supervisor 冷酷执法                      | `kernel/superv/`                      | 模式借鉴 |
 | Endpoint IPC     | `src/object/endpoint.c`     | io\_uring + 128B 消息头                       | 复用 `io_uring/` + \[SC] `ipc.h`        | 语义借鉴 |
-| Notification 位图  | `src/object/notification.c` | eventfd + 位图聚合                             | `kernel/superv/airy_eventfd_superv.c` | 语义借鉴 |
+| Notification 位图  | `src/object/notification.c` | eventfd + 位图聚合                             | `kernel/superv/airy_superv_ring.c` | 语义借鉴 |
 | MCS 调度上下文        | `src/object/schedcontext.c` | sched\_tac（SCHED\_DEADLINE 映射）             | 复用 `kernel/sched/deadline.c`          | 映射借鉴 |
 | fastpath         | `src/fastpath/fastpath.c`   | C-S0\~C-S12 校验链 + C-S9 Badge 内联            | `airy_cap_badge_ok()`                 | 模式借鉴 |
 | 服务用户态化           | seL4 用户态服务                  | 12 daemon 用户态运行                            | `services/` 子仓                        | 架构借鉴 |
