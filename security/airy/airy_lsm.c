@@ -191,7 +191,8 @@ static int airy_file_open(struct file *file)
 		return -EACCES;
 
 	fields[0] = file->f_flags;
-	fields[1] = file->f_mode & (FMODE_READ | FMODE_WRITE);
+	/* f_mode 是 __bitwise 类型；策略 blob 只承载位值。 */
+	fields[1] = (__force u64)(file->f_mode & (FMODE_READ | FMODE_WRITE));
 	fields[2] = sec->agent_id;
 
 	return airy_policy_check(AIRY_POLICY_HOOK_FILE_OPEN, fields, NULL);
