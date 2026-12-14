@@ -22,6 +22,8 @@
 #include <linux/export.h>
 #include <linux/airymax/log_types.h>
 
+#include "airy_log_internal.h"
+
 /* ─── printk 8-level → A-ULP 5-level mapping table ──────────────────────
  * Indexable by LOGLEVEL_EMERG(0) .. LOGLEVEL_DEBUG(7).
  *

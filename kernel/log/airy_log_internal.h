@@ -79,4 +79,12 @@ void airy_log_ring_destroy(struct airy_log_ring *ring);
 /* 全局环：设备节点、printk 桥与内核写者共用同一实例。 */
 struct airy_log_ring *airy_log_global(void);
 
+/*
+ * printk 桥的导出接口。映射表按 printk 级别（LOGLEVEL_EMERG..DEBUG）索引，
+ * 取值为 airy_log_level；其他子系统据此归类记录而不复制一份表。
+ */
+extern const int airy_log_level_map[];
+int airy_log_kern_to_level(int kern_level);
+__printf(2, 3) void airy_log_emit(int kern_level, const char *fmt, ...);
+
 #endif /* _AIRY_LOG_INTERNAL_H */
