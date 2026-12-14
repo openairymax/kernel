@@ -94,8 +94,8 @@
 ALK-6.6
   = Linux 6.6.144 LTS 完整 fork（不修改主线源码）
   + 新增 [SC] 共享契约层 10 个 UAPI 头文件
-  + 新增 security/airy/ 纯 C LSM 模块（14 文件）
-  + 新增 kernel/superv/ Micro-Supervisor 内核模块（10 源文件 + 4 KUnit）
+  + 新增 security/airy/ 纯 C LSM 模块（17 源文件 + 10 KUnit）
+  + 新增 kernel/superv/ Micro-Supervisor 内核模块（10 源文件 + 6 KUnit）
   + 新增 kernel/syscalls/ 4 个 Airymax syscall（编号 548-551）
   + 新增 kernel/corekern/ 微核心抽象层（7 子目录）
   + 新增 kernel/log/ A-ULP 内核侧（4 文件）
@@ -116,7 +116,7 @@ ALK-6.6
 | 1  | `include/uapi/linux/airymax/`                 | 不存在             | 新增 10 头文件                 |         否        |
 | 2  | `include/airymax/`                            | 不存在             | 新增 2 内部类型                 |         否        |
 | 3  | `security/airy/`                              | 不存在             | 新增 14 文件纯 C LSM           |         否        |
-| 4  | `kernel/superv/`                              | 不存在             | 新增 10 源文件 + 4 KUnit Micro-Supervisor  |         否        |
+| 4  | `kernel/superv/`                              | 不存在             | 新增 10 源文件 + 6 KUnit Micro-Supervisor  |         否        |
 | 5  | `kernel/syscalls/airy_syscalls.c`             | 不存在             | 新增 4 syscall（548-551）     |         否        |
 | 6  | `kernel/corekern/`                            | 不存在             | 新增 7 子目录微核心抽象层     |         否        |
 | 7  | `kernel/log/`                                 | 不存在             | 新增 4 文件 A-ULP 内核侧         |         否        |
@@ -181,7 +181,7 @@ agent-linux/kernel/                              # Linux 6.6.144 LTS fork
 │   │   ├── airy_eventfd.c                         #   eventfd 通知 Macro-Supervisor
 │   │   └── airy_cap.h                             #   capability 内部头文件（fastpath 内联 + extern 声明）
 │   │
-│   ├── kernel/superv/                             # ★ Micro-Supervisor（10 源文件 + 4 KUnit）
+│   ├── kernel/superv/                             # ★ Micro-Supervisor（10 源文件 + 6 KUnit）
 │   │   ├── Kbuild / airy_superv.h                 #   构建配置 + 子系统内部头
 │   │   ├── airy_superv_init.c                     #   late_initcall 入口
 │   │   ├── airy_superv_proto.c                    #   [IND] 协议状态与命令校验
@@ -193,7 +193,7 @@ agent-linux/kernel/                              # Linux 6.6.144 LTS fork
 │   │   ├── airy_superv_wdog.c                     #   macro_d 存活守卫
 │   │   ├── airy_superv_dev.c                      #   /dev/airy_superv 故障通道
 │   │   ├── airy_superv_obs.c                      #   监督面只读统计快照
-│   │   └── airy_superv_*_test.c                   #   4 个 KUnit 套件
+│   │   └── airy_superv_*_test.c                   #   6 个 KUnit 套件
 │   │      # 注：die_notifier 由 security/airy/airy_die_notify.c 统一注册
 │   │
 │   ├── kernel/corekern/                           # ★ 微核心抽象层（7 子目录）
@@ -254,10 +254,12 @@ agent-linux/kernel/                              # Linux 6.6.144 LTS fork
 │
 └── 【Airymax 工程元数据】
     ├── MAINTAINERS                                #   新增 AIRYMAX SECURITY MODULE 条目
-    ├── .github/workflows/ci-kernel.yml            #   CI：32 configs 编译矩阵 + 静态分析
-    ├── .github/workflows/ci-airy.yml              #   CI：Airymax 专属验证（4 jobs）
     └── README_zh.md                               #   本文件
 ```
+
+> 流水线不在本子仓内：内核以 gitlink 形式挂在管理仓，构建与静态分析由管理仓的
+> `.github/workflows/kernel-verify.yml`（24 格 Kbuild 矩阵 + 静态分析 + 运行时测试）
+> 与 `.github/workflows/airy-verify.yml` 驱动，判据实现落在管理仓 `ci/`。
 
 ***
 
@@ -322,7 +324,7 @@ agent-linux/kernel/                              # Linux 6.6.144 LTS fork
 
 **纯 C LSM（airy\_lsm）**：
 
-- 14 个源文件，编译为 `airy.o`
+- 17 个源文件，编译为 `airy.o`
 - **5 核心钩子**（`airy_lsm.c`）：`uring_cmd` / `task_alloc` / `task_free` / `task_kill` / `file_open`
 - **5 supplemental 钩子**（`airy_superv_lsm.c`）：`task_fix_setuid` / `mmap_addr` / `file_mprotect` / `capset` / `capable`
 - `LSM_ORDER_MUTABLE`，与 Linux 原生 capability（`LSM_ORDER_FIRST`）协同
@@ -568,10 +570,10 @@ dmesg | grep -E "airy|Airymax ALK"
 
 ### 9.5 CI/CD
 
-| Workflow        | 文件                                | 作用                                                                                                                                      |
-| --------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `ci-kernel.yml` | `.github/workflows/ci-kernel.yml` | 32 configs 编译矩阵（4 configs × 4 archs × 2 compilers）+ checkpatch + sparse + coccinelle + KUnit + kselftest                                |
-| `ci-airy.yml`   | `.github/workflows/ci-airy.yml`   | Airymax 专属验证：`airy-defconfig-verify`（4 archs 编译 + CONFIG 验证 + .o 产物验证）+ `airy-checkpatch` + `airy-spdx-audit` + `airy-symbol-integrity` |
+| Workflow            | 文件                                      | 作用                                                                                                                                      |
+| ------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `kernel-verify.yml` | `.github/workflows/kernel-verify.yml`   | 24 格 Kbuild 矩阵（4 configs × 4 archs × 2 compilers，去掉两组不支持的组合）+ checkpatch + sparse + coccinelle + KUnit + kselftest        |
+| `airy-verify.yml`   | `.github/workflows/airy-verify.yml`     | Airymax 专属验证：`airy-defconfig-verify`（4 archs 编译 + CONFIG 验证 + .o 产物验证）+ `airy-checkpatch` + `airy-spdx-audit` + `airy-symbol-integrity` |
 
 ***
 
