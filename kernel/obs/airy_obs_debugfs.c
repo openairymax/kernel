@@ -110,8 +110,8 @@ static ssize_t ring_dump_read(struct file *file, char __user *buf,
 	if (!ring || !ring->kaddr)
 		return 0;
 
-	return simple_read_from_buffer(ring->kaddr, ring->size, ppos, buf,
-				       count);
+	return simple_read_from_buffer(buf, count, ppos, ring->kaddr,
+				       ring->size);
 }
 
 static const struct file_operations ring_dump_fops = {

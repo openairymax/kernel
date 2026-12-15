@@ -6,8 +6,11 @@
  *
  * 注册一个只写环、不写终端的控制台：printk 的每条消息都会按 96 字节
  * 分片进入共享日志环，Logger Daemon 因而能在开机阶段就落盘内核日志，
- * 不必等 systemd-journald 接管。注册时带 CON_PRINTBUFFER，把注册前
- * 已经进入 printk 缓冲区的启动日志整体回放一遍。
+ * 不必等 systemd-journald 接管。注册时带 CON_ENABLED 与 CON_PRINTBUFFER：
+ * 内核命令行只要出现任意 console=，preferred_console 就不再为 -1，
+ * register_console() 会跳过缺 CON_ENABLED 的控制台默认使能路径，控制台
+ * 注册成功却收不到任何消息，日志环永远停在写入 0。CON_PRINTBUFFER 则把
+ * 注册前已经进入 printk 缓冲区的启动日志整体回放一遍。
  *
  * 该路径运行在 console_lock 上下文，可能是原子上下文，因此只使用
  * 预分配页与事件通知，不睡眠、不分配内存。
@@ -76,7 +79,7 @@ static void airy_console_write(struct console *con, const char *text,
 static struct console airy_console = {
 	.name	= "airy",
 	.write	= airy_console_write,
-	.flags	= CON_PRINTBUFFER,
+	.flags	= CON_ENABLED | CON_PRINTBUFFER,
 	.index	= -1,
 };
 

@@ -7,6 +7,9 @@
 #   make ARCH=x86_64 olddefconfig
 # SECURITY_AIRY depends on SECURITY && IO_URING; both are set below.
 CONFIG_SECURITY=y
+# Landlock 沙箱（P-19）：CONFIG_LSM 虽列出 landlock，未开启该符号时内核
+# 不编入 Landlock，airy-landlock 运行期只能报 abi=0。
+CONFIG_SECURITY_LANDLOCK=y
 CONFIG_SECURITY_AIRY=y
 CONFIG_AIRY_SYSCALL=y
 CONFIG_AIRY_COREKERN=y
