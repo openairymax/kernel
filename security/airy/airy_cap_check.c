@@ -384,11 +384,18 @@ static __u32 airy_fault_code(int err)
  *
  * The permission mask a DATA command must carry is derived from the
  * opcode by airy_op_required_perms(), the same single source of truth
- * syscall 548 uses.  It is deliberately not read from the caller-owned
- * pdu: a caller that supplied its own required_perms could ask for zero
- * and bypass the permission bits entirely.
+ * syscall 548 uses.  It is deliberately not read from the command
+ * payload: a caller that supplied its own required_perms could ask for
+ * zero and bypass the permission bits entirely.
  *
- * The pdu layout is thus:
+ * The badge is read from the SQE command area via io_uring_sqe_cmd().
+ * struct io_uring_cmd::pdu is kernel-private scratch space: the core
+ * keeps the SQE pointer in ioucmd->sqe and never copies user command
+ * bytes into pdu, so a real submission can only carry the badge in the
+ * SQE itself (8 bytes at offset 0 of the cmd field are present even in
+ * SQE64; SQE128 extends the same field to the full AIRY_IPC_CMD_MAX).
+ *
+ * The command layout is thus:
  *   bytes [0..7]   — capability badge (u64, little-endian)
  *   bytes [8..31]  — reserved, ignored
  */
@@ -444,7 +451,14 @@ int airy_uring_cmd_check(struct io_uring_cmd *ioucmd)
 	if (ret)
 		return ret;
 
-	badge = get_unaligned_le64(&ioucmd->pdu[0]);
+	/*
+	 * Fail closed when the hook is reached without an SQE: no SQE means
+	 * no caller-supplied command area, so no badge can be authenticated.
+	 */
+	if (unlikely(!ioucmd->sqe))
+		return -AIRY_ECAP_BADGE;
+
+	badge = get_unaligned_le64(io_uring_sqe_cmd(ioucmd->sqe));
 
 	/*
 	 * Phase 2: CAP_REQUEST bootstrap path.  CAP_REQUEST is the only

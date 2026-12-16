@@ -153,6 +153,13 @@ static __always_inline __must_check int airy_cap_badge_ok(__u64 badge, __u32 age
 	/* A revoked slot cleared its tag, so the tag is no longer secret. */
 	ok_epoch &= airy_ct_eq32(0U, flags & AIRY_CAP_FL_REVOKED);
 	ok_tag = airy_ct_eq32(randtag, READ_ONCE(agent_caps[agent_id].randtag));
+	/*
+	 * Every registered badge carries a non-zero RandomTag, while an
+	 * unbound/empty slot (agent_id 0 included) has tag 0 and epoch 1.
+	 * Without the non-zero gate a forged COMPILE(1,0,perms) would match
+	 * such a slot's epoch and tag and authenticate an unbound task.
+	 */
+	ok_tag &= airy_ct_nz32(randtag);
 	/* C-S9.2: order slot loads before the verdict is derived. */
 	smp_mb();
 

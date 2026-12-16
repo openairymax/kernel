@@ -40,8 +40,9 @@
 /* ─── io_uring SQE128 命令载荷 ──────────────────────────────────────────
  * 标准 SQE 的 cmd 字段仅 16 字节，放不下 IPC 命令；agent-linux 启用
  * IORING_SETUP_SQE128 后 cmd 扩展至 80 字节（07-ipc-fastpath.md §5.7）。
- * 命令前 32 字节与 struct io_uring_cmd::pdu[32] 内联副本一一对应，
- * fastpath 只消费这 32 字节，其余字段走 ioucmd->sqe->cmd 扩展区。
+ * 命令区唯一来源是 SQE 本身，内核经 io_uring_sqe_cmd(ioucmd->sqe) 读取；
+ * struct io_uring_cmd::pdu 是内核私有暂存，OLK 6.6 不会把用户 cmd 拷贝
+ * 进去，因此任何消费点都不得从 pdu 取用户命令字节。
  */
 #define AIRY_IPC_CMD_MAX	80
 
@@ -57,11 +58,11 @@ struct airy_ipc_cmd {
 static_assert(sizeof(struct airy_ipc_cmd) <= AIRY_IPC_CMD_MAX,
 	      "airy_ipc_cmd must fit the 80-byte SQE128 cmd payload");
 
-/* fastpath 只从 pdu[32] 取前 4 个字段，故 ring_id 之前的部分必须落在 32B 内。 */
+/* fastpath 只从 SQE cmd 前 32 字节取前 4 个字段，故 ring_id 之前必须落在 32B 内。 */
 static_assert(offsetof(struct airy_ipc_cmd, ring_id) <= 32,
-	      "fastpath fields (hdr/payload/payload_len/dst_task) must fit pdu[32]");
+	      "fastpath fields (hdr/payload/payload_len/dst_task) must fit cmd[32]");
 static_assert(sizeof(((struct io_uring_cmd *)0)->pdu) == 32,
-	      "struct io_uring_cmd inline pdu must stay 32 bytes");
+	      "struct io_uring_cmd pdu must stay 32 bytes");
 
 /* ─── Layout C v4 消息头：契约字段在内核消费点复钉 ──────────────────────
  * ipc.h 已自钉一次；此处再钉一次，防止 [SC] 头内的断言在某些构建形态下

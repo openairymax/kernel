@@ -664,6 +664,7 @@ static void security_fault_freezes_ring_test(struct kunit *test)
 static void uring_cmd_perm_fault_is_abnormal_test(struct kunit *test)
 {
 	struct io_uring_cmd cmd = { };
+	__aligned(8) __u8 sqe_buf[sizeof(struct io_uring_sqe) + 64] = { };
 	struct airy_ipc_ring_freeze_state *ring;
 	struct airy_task_sec *sec = current_sec();
 	__u64 badge = AIRY_BADGE_COMPILE(1, 0x1234ABCDu, AIRY_CAP_PERM_RECV);
@@ -678,7 +679,8 @@ static void uring_cmd_perm_fault_is_abnormal_test(struct kunit *test)
 
 	faults_before = READ_ONCE(sec->fault_count);
 	cmd.cmd_op = AIRY_IPC_OP_SEND;
-	put_unaligned_le64(badge, &cmd.pdu[0]);
+	cmd.sqe = (const struct io_uring_sqe *)sqe_buf;
+	put_unaligned_le64(badge, (void *)io_uring_sqe_cmd(cmd.sqe));
 
 	KUNIT_EXPECT_EQ(test, -AIRY_ECAP_PERM,
 			airy_uring_cmd_check(&cmd));
