@@ -124,6 +124,74 @@ static int phase2_cap_request(__u32 agent_id, __u64 badge)
 	return airy_cap_register(agent_id, badge);
 }
 
+/* ─── Phase 2: Bootstrap Badge Shape ───────────────────────────────────── */
+/*
+ * Mirror the shape contract the 548 CAP_RESPONSE path enforces, so a
+ * CAP_REQUEST cannot seal a badge the slot validation would later have
+ * to fight with: NULL is the empty-slot sentinel, epoch 0 is an
+ * uninitialised slot, a zero RandomTag makes the badge forgeable by
+ * construction, and the reserved permission bits smuggle authority the
+ * capability model does not define.
+ */
+static int phase2_badge_ok(__u64 badge)
+{
+	if (unlikely(badge == AIRY_CAP_NULL))
+		return -AIRY_ECAP_BADGE;
+
+	if (unlikely(AIRY_BADGE_EPOCH(badge) == 0))
+		return -AIRY_ECAP_EPOCH;
+
+	if (unlikely(AIRY_BADGE_RANDTAG(badge) == 0))
+		return -AIRY_ECAP_BADGE;
+
+	if (unlikely(AIRY_BADGE_PERMS(badge) & AIRY_CAP_PERM_RESERVED))
+		return -AIRY_ECAP_BADGE;
+
+	return 0;
+}
+
+/* ─── Phase 2: Unbound Task Identity Binding ──────────────────────────── */
+/*
+ * A task that has not been bound to the agent namespace carries
+ * agent_id 0, which airy_cap_register() refuses as the MDB unbound
+ * sentinel.  CAP_REQUEST is the one bootstrap point where a fresh task
+ * acquires an identity: scan for an empty slot whose epoch matches the
+ * requested badge's epoch, register the badge there and publish the
+ * chosen id into the task blob.  A concurrent bootstrap on the same
+ * candidate loses the register race with -EEXIST and moves on to the
+ * next empty slot; task_free releases the slot when the task exits.
+ */
+static int phase2_bind(struct airy_task_sec *sec, __u64 badge)
+{
+	__u32 id;
+	int ret;
+
+	for (id = 1; id < AIRY_CAP_MAX_AGENTS; id++) {
+		if (READ_ONCE(agent_caps[id].badge) != AIRY_CAP_NULL)
+			continue;
+		if (AIRY_BADGE_EPOCH(badge) !=
+		    (__u64)READ_ONCE(agent_caps[id].epoch))
+			continue;
+
+		ret = phase2_cap_request(id, badge);
+		if (ret == -AIRY_EEXIST ||
+		    ret == -AIRY_ECAP_OVERFLOW ||
+		    ret == -AIRY_ECAP_EPOCH)
+			continue;
+		if (ret)
+			return ret;
+
+		WRITE_ONCE(sec->agent_id, id);
+		pr_debug_ratelimited("airy_cap_check: task bound agent=%u\n",
+				     id);
+		return 0;
+	}
+
+	pr_debug_ratelimited("airy_cap_check: no slot for bootstrap epoch=%llu\n",
+		(unsigned long long)AIRY_BADGE_EPOCH(badge));
+	return -AIRY_ECAP_OVERFLOW;
+}
+
 /* ─── Phase 3: [DSL]/agentrt Degradation ───────────────────────────────── */
 /*
  * Reached when sec->agent_state == AIRY_AGENT_STOPPED.  A STOPPED agent
@@ -387,6 +455,11 @@ int airy_uring_cmd_check(struct io_uring_cmd *ioucmd)
 		ret = airy_lock_gate(AIRY_LOCK_IF_CAP_GRANT);
 		if (ret)
 			return ret;
+		ret = phase2_badge_ok(badge);
+		if (ret)
+			return ret;
+		if (agent_id == 0)
+			return phase2_bind(sec, badge);
 		return phase2_cap_request(agent_id, badge);
 	}
 
