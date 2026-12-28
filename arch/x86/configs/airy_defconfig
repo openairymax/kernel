@@ -84,3 +84,18 @@ CONFIG_IGC=m
 CONFIG_DRM=y
 CONFIG_SYSFB_SIMPLEFB=y
 CONFIG_DRM_SIMPLEDRM=y
+# Surface Laptop 4 内置键盘与触摸板：openEuler defconfig 关闭
+# SERIAL_DEV_BUS，依赖它的 SURFACE_AGGREGATOR 及后续 HID 传输驱动全部
+# 不被 Kconfig 暴露，ACPI 中的 MSHW0250（SSAM）因此没有驱动绑定，启动后
+# /dev/input 只剩外接 USB 接收器。开启完整链路：surface_aggregator_registry
+# 按 ssam_node_group_sl3 注册内置键盘与触摸板，surface_hid 通过 SSAM
+# 的 HID 传输交给 hid-generic/hid-multitouch。键盘和触摸板需要在
+# initramfs 阶段即可用，且隐藏符号依赖内建值，全部设为 y；hid-multitouch
+# 同步内建，避免安装器或早期启动缺模块时只剩键盘。
+CONFIG_SERIAL_DEV_BUS=y
+CONFIG_SURFACE_PLATFORMS=y
+CONFIG_SURFACE_AGGREGATOR=y
+CONFIG_SURFACE_AGGREGATOR_BUS=y
+CONFIG_SURFACE_AGGREGATOR_REGISTRY=y
+CONFIG_SURFACE_HID=y
+CONFIG_HID_MULTITOUCH=y
