@@ -72,6 +72,7 @@ void airy_log_commit(struct airy_log_ring *ring, __u64 pos);
 int airy_log_write(struct airy_log_ring *ring, __u16 level, __u16 facility,
 		   const void *payload, __u32 payload_len);
 int airy_log_ring_mmap(struct file *f, struct vm_area_struct *vma);
+int airy_log_ring_mmap_perm(unsigned long flags);
 int airy_log_ring_register_eventfd(struct airy_log_ring *ring, int efd);
 void airy_log_ring_freeze(struct airy_log_ring *ring);
 void airy_log_ring_destroy(struct airy_log_ring *ring);

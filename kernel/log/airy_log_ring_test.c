@@ -18,6 +18,7 @@
 #include <linux/kconfig.h>
 #include <linux/kernel.h>
 #include <linux/log2.h>
+#include <linux/mm.h>
 #include <linux/stddef.h>
 #include <linux/string.h>
 #include <linux/tracepoint.h>
@@ -268,6 +269,18 @@ static void destroy_releases_backing_store_test(struct kunit *test)
 	KUNIT_EXPECT_EQ(test, 0u, ring->order);
 }
 
+static void mmap_perm_requires_readonly_test(struct kunit *test)
+{
+	KUNIT_EXPECT_EQ(test, 0, airy_log_ring_mmap_perm(VM_READ | VM_SHARED));
+	KUNIT_EXPECT_EQ(test, -EACCES,
+			airy_log_ring_mmap_perm(VM_READ | VM_WRITE | VM_SHARED));
+	KUNIT_EXPECT_EQ(test, -EACCES,
+			airy_log_ring_mmap_perm(VM_READ | VM_EXEC | VM_SHARED));
+	KUNIT_EXPECT_EQ(test, -EACCES, airy_log_ring_mmap_perm(VM_SHARED));
+	KUNIT_EXPECT_EQ(test, -EACCES,
+			airy_log_ring_mmap_perm(VM_READ | VM_WRITE | VM_MAYWRITE));
+}
+
 static struct kunit_case airy_log_ring_cases[] = {
 	KUNIT_CASE(init_shapes_capacity_after_header_test),
 	KUNIT_CASE(append_writes_emit_without_overrun_test),
@@ -278,6 +291,7 @@ static struct kunit_case airy_log_ring_cases[] = {
 	KUNIT_CASE(late_slot_publish_keeps_prefix_test),
 	KUNIT_CASE(entry_guards_test),
 	KUNIT_CASE(destroy_releases_backing_store_test),
+	KUNIT_CASE(mmap_perm_requires_readonly_test),
 	{}
 };
 

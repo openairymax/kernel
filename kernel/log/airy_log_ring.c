@@ -240,14 +240,31 @@ int airy_log_write(struct airy_log_ring *ring,
 	return 0;
 }
 
+/* ─── User mapping permission: read-only shared view only ─────────────
+ * Records and the shared header are producer-owned; Logger Daemon only
+ * consumes them.  Allowing VM_WRITE would let any opener tamper with
+ * head/committed_head/frozen or rewrite records in place, bypassing the
+ * lock-free publication protocol.  VM_EXEC is rejected for the same
+ * reason: this mapping is data, not an executable buffer.
+ */
+int airy_log_ring_mmap_perm(unsigned long flags)
+{
+	if ((flags & (VM_WRITE | VM_EXEC)) || !(flags & VM_READ))
+		return -EACCES;
+	return 0;
+}
+
 /* ─── mmap the ring into user space (Logger Daemon) ────────────────────
  * Maps the backing pages so the Logger Daemon can read the ring header
- * and records zero-copy.  VM_DONTEXPAND prevents the VMA from growing
- * and VM_DONTDUMP excludes it from core dumps.
+ * and records zero-copy.  Only a read-only mapping is accepted; clearing
+ * VM_MAYWRITE/VM_MAYEXEC also stops mprotect() from upgrading the VMA
+ * after the fact.  VM_DONTEXPAND prevents the VMA from growing and
+ * VM_DONTDUMP excludes it from core dumps.
  */
 int airy_log_ring_mmap(struct file *f, struct vm_area_struct *vma)
 {
 	struct airy_log_ring *ring;
+	int ret;
 
 	if (!f || !vma)
 		return -EINVAL;
@@ -256,11 +273,16 @@ int airy_log_ring_mmap(struct file *f, struct vm_area_struct *vma)
 	if (!ring || !ring->pages)
 		return -EINVAL;
 
+	ret = airy_log_ring_mmap_perm(vma->vm_flags);
+	if (ret)
+		return ret;
+
 	if (vma->vm_pgoff)
 		return -EINVAL;
 	if (vma->vm_end - vma->vm_start > ring->size)
 		return -EINVAL;
 
+	vm_flags_clear(vma, VM_MAYWRITE | VM_MAYEXEC);
 	vm_flags_set(vma, VM_SHARED | VM_DONTEXPAND | VM_DONTDUMP);
 
 	return remap_pfn_range(vma, vma->vm_start,

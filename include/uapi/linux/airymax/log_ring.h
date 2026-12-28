@@ -9,6 +9,9 @@
  * 最早仍未被覆盖的槽位。tail 由生产者推进，消费者只读并维护自己的
  * 私有游标——这样多消费者之间无需任何写竞争。
  *
+ * mmap 只接受只读共享映射（PROT_READ | MAP_SHARED）：设备拒绝可写、
+ * 可执行映射并清除 VM_MAYWRITE/VM_MAYEXEC，用户态不能改写共享头或记录。
+ *
  * SSoT: docs-linux/40-dataflows/05-ring-buffer-logging.md §3、§4。
  */
 
